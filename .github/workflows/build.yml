@@ -19,7 +19,25 @@ jobs:
           python -m pip install --upgrade pip
           pip install --upgrade buildozer cython==0.29.37 virtualenv setuptools
       - name: Build with Buildozer
-        run: buildozer -v android debug
+        run: |
+          set +e
+          buildozer -v android debug
+          code=$?
+          if [ $code -ne 0 ]; then
+            echo "=== first build failed (code $code): repairing Android build-tools ==="
+            SDK=$HOME/.buildozer/android/platform/android-sdk
+            SDKM=$(find $SDK -name sdkmanager -type f | head -1)
+            echo "sdkmanager: $SDKM"
+            ls $SDK/build-tools 2>/dev/null
+            yes | $SDKM --sdk_root=$SDK "build-tools;34.0.0" "platform-tools"
+            for d in $SDK/build-tools/*; do
+              if [ ! -f "$d/aidl" ]; then echo "removing build-tools without aidl: $d"; rm -rf "$d"; fi
+            done
+            ls $SDK/build-tools 2>/dev/null
+            buildozer -v android debug
+            code=$?
+          fi
+          exit $code
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
